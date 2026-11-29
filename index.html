@@ -38,7 +38,16 @@ pre{background:#f4f4f6;border-radius:10px;padding:12px;white-space:pre-wrap;word
 <script>
 const F = FaceId, view = document.getElementById("view"), title = document.getElementById("title");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const SEND_URL = "https://mcp.applen1.ru/face-id/block";   // #3144: приём блока подъёма лимита (nginx → edo-faceid-web)
+const SEND_URL = "https://mcp.applen1.ru/face-id/block";   // приём блока (nginx → edo-faceid-web), #3144, #3172
+// Типы действий, чей блок страница отправляет сама. Сервер кладёт его только к карточке с тем же challenge, подпись
+// проверяет узел-исполнитель. Новый тип — одна строка здесь.
+const AUTO_SEND = ["budget_raise", "payment_draft"];
+// Подписи полей для чтения человеком. Показываются ВСЕ поля действия; незнакомое поле — под своим именем.
+const NAMES = { "type": "Действие", "subject": "Кто исполняет", "scope.card": "Карточка", "scope.org": "Юрлицо",
+  "params.bank": "Банк", "params.account": "Счёт списания", "params.amount": "Сумма", "params.payee_name": "Получатель",
+  "params.payee_inn": "ИНН получателя", "params.payee_kpp": "КПП получателя", "params.payee_account": "Счёт получателя",
+  "params.payee_bic": "БИК", "params.payee_corr_account": "Корр. счёт", "params.purpose": "Назначение",
+  "params.invoice_ref": "Основание", "params.over_limit": "Сверх лимита", "params.request_hash": "Отпечаток заявки" };
 const copyBtn = (id) => `<button onclick="navigator.clipboard.writeText(document.getElementById('${id}').textContent).then(()=>this.textContent='Скопировано')">Скопировать</button>`;
 const hash = location.hash.slice(1);
 
@@ -69,7 +78,7 @@ async function approve(payload) {
   try { r = JSON.parse(new TextDecoder().decode(F.unb64u(payload))); } catch (e) { view.innerHTML = '<p class="bad">Запрос нечитаем.</p>'; return; }
   let ok = false, own;
   try { own = await F.challenge(r.action, r.nonce, r.expires); ok = F.b64u(own) === r.challenge; } catch (e) {}
-  const rows = Object.keys(r.action || {}).sort().map(k => `<tr><td>${esc(k)}</td><td>${esc(r.action[k])}</td></tr>`).join("");
+  const rows = Object.keys(r.action || {}).sort().map(k => `<tr><td>${esc(Object.hasOwn(NAMES, k) ? NAMES[k] : k)}</td><td>${esc(r.action[k])}</td></tr>`).join("");
   const left = r.expires - Math.floor(Date.now() / 1000);
   if (!ok) { view.innerHTML = '<p class="bad">Вызов не соответствует тексту действия. Запрос подделан — не подтверждайте.</p>'; return; }
   if (left <= 0) { view.innerHTML = '<p class="bad">Срок запроса истёк. Запросите заново.</p><table>' + rows + "</table>"; return; }
@@ -82,16 +91,19 @@ async function approve(payload) {
       const out = { credential_id: F.b64u(a.rawId), client_data_json: F.b64u(a.response.clientDataJSON),
                     authenticator_data: F.b64u(a.response.authenticatorData), signature: F.b64u(a.response.signature) };
       const manual = '<pre id="o">' + esc(JSON.stringify(out)) + "</pre>" + copyBtn("o");
-      // #3144: подъём лимита — блок уходит на VPS сам; подпись проверяет узел, VPS только кладёт к карточке с тем же challenge.
-      // Не вышло (сеть, срок, другая карточка) — прежний путь: ответить блоком на карточку в Telegram.
-      if (r.action && r.action.type === "budget_raise") {
+      // Блок уходит на сервер сам. Не вышло (сеть, срок, другая карточка): блок на экране — на случай ручной передачи.
+      if (r.action && AUTO_SEND.includes(r.action.type)) {
+        // у платежа приёма блока из Telegram нет — повторить можно только по ссылке
+        const retry = r.action.type === "budget_raise" ? "Ответьте этим блоком на карточку в Telegram:"
+                                                       : "Откройте ссылку из карточки ещё раз и подтвердите повторно.";
+        const fail = why => '<p class="bad">' + why + " " + retry + "</p>" + (r.action.type === "budget_raise" ? manual : "");
         res.innerHTML = "<p>Отправляю подтверждение…</p>";
         try {
           const resp = await fetch(SEND_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(out) });
           const j = await resp.json().catch(() => ({}));
-          if (resp.ok && j.ok) { res.innerHTML = '<p class="good">Готово. Лимит поднимется в течение минуты — в Telegram придёт подтверждение. Ничего пересылать не нужно.</p>'; return; }
-          res.innerHTML = '<p class="bad">Сервер не принял (' + esc(j.answer || resp.status) + '). Ответьте этим блоком на карточку в Telegram:</p>' + manual;
-        } catch (e) { res.innerHTML = '<p class="bad">Нет связи с сервером. Ответьте этим блоком на карточку в Telegram:</p>' + manual; }
+          if (resp.ok && j.ok) { res.innerHTML = '<p class="good">Готово: ' + esc(j.answer || "принято") + '. Итог придёт в Telegram, пересылать ничего не нужно.</p>'; return; }
+          res.innerHTML = fail("Сервер не принял (" + esc(j.answer || resp.status) + ").");
+        } catch (e) { res.innerHTML = fail("Нет связи с сервером."); }
         return;
       }
       res.innerHTML = '<p>Подтверждено. Отправьте блок в чат.</p>' + manual;
