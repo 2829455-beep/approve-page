@@ -47,7 +47,9 @@ const NAMES = { "type": "Действие", "subject": "Кто исполняе�
   "params.bank": "Банк", "params.account": "Счёт списания", "params.amount": "Сумма", "params.payee_name": "Получатель",
   "params.payee_inn": "ИНН получателя", "params.payee_kpp": "КПП получателя", "params.payee_account": "Счёт получателя",
   "params.payee_bic": "БИК", "params.payee_corr_account": "Корр. счёт", "params.purpose": "Назначение",
-  "params.invoice_ref": "Основание", "params.over_limit": "Сверх лимита", "params.request_hash": "Отпечаток заявки" };
+  "params.invoice_ref": "Основание", "params.over_limit": "Сверх лимита", "params.request_hash": "Отпечаток заявки",
+  "scope.date": "На дату", "params.budget": "Предел", "params.from": "Лимит сейчас", "params.to": "Новый лимит",
+  "params.n_docs": "Ждут подписи, документов", "params.counterparty": "Контрагент", "params.total": "Сумма документов" };
 const copyBtn = (id) => `<button onclick="navigator.clipboard.writeText(document.getElementById('${id}').textContent).then(()=>this.textContent='Скопировано')">Скопировать</button>`;
 const hash = location.hash.slice(1);
 
