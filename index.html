@@ -41,7 +41,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":
 const SEND_URL = "https://mcp.applen1.ru/face-id/block";   // приём блока (nginx → edo-faceid-web), #3144, #3172
 // Типы действий, чей блок страница отправляет сама. Сервер кладёт его только к карточке с тем же challenge, подпись
 // проверяет узел-исполнитель. Новый тип — одна строка здесь.
-const AUTO_SEND = ["budget_raise", "payment_draft"];
+const AUTO_SEND = ["budget_raise", "payment_draft", "node_deploy"];
 // Подписи полей для чтения человеком. Показываются ВСЕ поля действия; незнакомое поле — под своим именем.
 const NAMES = { "type": "Действие", "subject": "Кто исполняет", "scope.card": "Карточка", "scope.org": "Юрлицо",
   "params.bank": "Банк", "params.account": "Счёт списания", "params.amount": "Сумма", "params.payee_name": "Получатель",
