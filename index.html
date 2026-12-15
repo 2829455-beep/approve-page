@@ -41,7 +41,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":
 const SEND_URL = "https://mcp.applen1.ru/face-id/block";   // приём блока (nginx → edo-faceid-web), #3144, #3172
 // Типы действий, чей блок страница отправляет сама. Сервер кладёт его только к карточке с тем же challenge, подпись
 // проверяет узел-исполнитель. Новый тип — одна строка здесь.
-const AUTO_SEND = ["budget_raise", "payment_draft", "node_deploy"];
+const AUTO_SEND = ["budget_raise", "payment_draft", "node_deploy", "root_actions_enroll", "root_bundle_install"];
 // Подписи полей для чтения человеком. Показываются ВСЕ поля действия; незнакомое поле — под своим именем.
 const NAMES = { "type": "Действие", "subject": "Кто исполняет", "scope.card": "Карточка", "scope.org": "Юрлицо",
   "params.bank": "Банк", "params.account": "Счёт списания", "params.amount": "Сумма", "params.payee_name": "Получатель",
@@ -49,6 +49,11 @@ const NAMES = { "type": "Действие", "subject": "Кто исполняе�
   "params.payee_bic": "БИК", "params.payee_corr_account": "Корр. счёт", "params.purpose": "Назначение",
   "params.invoice_ref": "Основание", "params.over_limit": "Сверх лимита", "params.request_hash": "Отпечаток заявки",
   "scope.date": "На дату", "params.budget": "Предел", "params.from": "Лимит сейчас", "params.to": "Новый лимит",
+  "scope.node": "Постоянный узел", "scope.hostname": "Компьютер", "scope.revision": "Проверенная версия",
+  "scope.operation": "Операция", "scope.phase": "Этап установки", "scope.paths": "Фиксированные места установки",
+  "scope.role": "Учётная зона", "scope.service": "Служба", "scope.binding_sha256": "Отпечаток привязки роли",
+  "params.manifest_sha256": "Отпечаток файлов установки", "params.descriptor_sha256": "Отпечаток установочного пакета",
+  "params.bundle_sha256": "Отпечаток пакета", "params.policy_sha256": "Отпечаток правил проверки",
   "params.n_docs": "Ждут подписи, документов", "params.counterparty": "Контрагент", "params.total": "Сумма документов" };
 const copyBtn = (id) => `<button onclick="navigator.clipboard.writeText(document.getElementById('${id}').textContent).then(()=>this.textContent='Скопировано')">Скопировать</button>`;
 const hash = location.hash.slice(1);
@@ -103,7 +108,13 @@ async function approve(payload) {
         try {
           const resp = await fetch(SEND_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(out) });
           const j = await resp.json().catch(() => ({}));
-          if (resp.ok && j.ok) { res.innerHTML = '<p class="good">Готово: ' + esc(j.answer || "принято") + '. Итог придёт в Telegram, пересылать ничего не нужно.</p>'; return; }
+          if (resp.ok && j.ok) {
+            const rootAction = ["root_actions_enroll", "root_bundle_install"].includes(r.action.type);
+            res.innerHTML = rootAction
+              ? '<p class="good">Подтверждение передано. Результат установки появится в локальном окне. Эта страница сообщает только о доставке.</p>'
+              : '<p class="good">Готово: ' + esc(j.answer || "принято") + '. Итог придёт в Telegram, пересылать ничего не нужно.</p>';
+            return;
+          }
           res.innerHTML = fail("Сервер не принял (" + esc(j.answer || resp.status) + ").");
         } catch (e) { res.innerHTML = fail("Нет связи с сервером."); }
         return;
